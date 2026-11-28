@@ -13,6 +13,9 @@ namespace StarterAssets
 		public bool jump;
 		public bool sprint;
 		public bool attack;
+		public bool attackHeld;
+		public bool heavyAttack;
+		public bool interact;
 		public bool drawWeapon;
 
 		[Header("Movement Settings")]
@@ -38,7 +41,9 @@ namespace StarterAssets
 
 		public void OnJump(InputValue value)
 		{
-			attack = value.isPressed; //ATTACK IS BOUND TO JUMP
+			// Space doubles as a light attack (kept from the original controls)
+			if (value.isPressed) attack = true;
+			attackHeld = value.isPressed;
 			//JumpInput(value.isPressed);
 		}
 
@@ -49,12 +54,26 @@ namespace StarterAssets
 
 		public void OnAttack(InputValue value)
 		{
-			//attack = value.isPressed;
+			// left mouse = light attack; holding it keeps the combo going
+			if (value.isPressed) attack = true;
+			attackHeld = value.isPressed;
 		}
 
 		public void OnDrawWeapon(InputValue value)
 		{
 			//drawWeapon = value.isPressed;
+		}
+
+		public void OnHeavyAttack(InputValue value)
+		{
+			// consumed by PlayerCombat; only the press counts
+			if (value.isPressed) heavyAttack = true;
+		}
+
+		public void OnInteract(InputValue value)
+		{
+			// consumed by EquipmentSystem (weapon swap)
+			if (value.isPressed) interact = true;
 		}
 #endif
 

@@ -1,3 +1,4 @@
+using System;
 using System.Collections;
 using UnityEngine;
 using UnityEngine.SceneManagement;
@@ -16,6 +17,11 @@ namespace Expelled.Player
         float health;
         bool isDead;
         Animator animator;
+
+        public float MaxHealth => maxHealth;
+        public bool IsDead => isDead;
+        /// <summary>Raised with (current, max) whenever health changes.</summary>
+        public event Action<float, float> HealthChanged;
 
         void Start()
         {
@@ -52,6 +58,7 @@ namespace Expelled.Player
             // :desc: scale health bar fill to match current health ratio
             if (healthBarFill != null)
                 healthBarFill.anchorMax = new Vector2(health / maxHealth, 1);
+            HealthChanged?.Invoke(health, maxHealth);
         }
 
         void OnDestroy()

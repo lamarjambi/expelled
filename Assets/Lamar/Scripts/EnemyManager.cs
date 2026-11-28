@@ -1,3 +1,4 @@
+using System;
 using System.Collections;
 using UnityEngine;
 using UnityEngine.SceneManagement;
@@ -11,6 +12,9 @@ namespace Expelled.Combat
         public static EnemyManager Instance;
         private int enemyCount;
 
+        public int EnemyCount => enemyCount;
+        public event Action<int> EnemyCountChanged;
+
         void Awake()
         {
             Instance = this;
@@ -21,12 +25,14 @@ namespace Expelled.Combat
         {
             // :desc: count all active enemies by tag
             enemyCount = GameObject.FindGameObjectsWithTag("Enemy").Length;
+            EnemyCountChanged?.Invoke(enemyCount);
         }
 
         public void OnEnemyDied()
         {
             // :desc: decrement count + trigger scene transition when all enemies are dead
             enemyCount--;
+            EnemyCountChanged?.Invoke(Mathf.Max(0, enemyCount));
             string scene = SceneManager.GetActiveScene().name;
             if (enemyCount <= 0 && scene == "GameScene")
                 StartCoroutine(LoadDoorScene());

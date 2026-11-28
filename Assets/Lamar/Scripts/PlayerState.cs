@@ -10,6 +10,9 @@ namespace Expelled.Player
         public static bool HasData;
         public static bool TextTriggered;
         public static bool DoorOpened;
+        public static string WeaponId;
+        public static float WeaponDurability = -1f;
+        public static float RunTime;
         public static List<GameObject> PersistentRagdolls = new List<GameObject>();
 
         public static void DestroyRagdolls()
@@ -29,6 +32,9 @@ namespace Expelled.Player
             HasData = false;
             TextTriggered = false;
             DoorOpened = false;
+            WeaponId = null;
+            WeaponDurability = -1f;
+            RunTime = 0f;
         }
     }
 }

@@ -102,6 +102,9 @@ namespace StarterAssets
 
         private bool _isWeaponDrawn = false;
 
+        /// <summary>Set by PlayerCombat while a swing plays: the player can turn but not translate.</summary>
+        public bool MovementLocked { get; set; }
+
 #if ENABLE_INPUT_SYSTEM 
         private PlayerInput _playerInput;
 #endif
@@ -259,11 +262,14 @@ namespace StarterAssets
             // set target speed based on move speed, sprint speed and if sprint is pressed
             float targetSpeed = _input.sprint ? SprintSpeed : MoveSpeed;
 
+            // attacks lock movement (turning is still allowed below)
+            if (MovementLocked) targetSpeed = 0.0f;
+
             // a simplistic acceleration and deceleration designed to be easy to remove, replace, or iterate upon
 
             // note: Vector2's == operator uses approximation so is not floating point error prone, and is cheaper than magnitude
             // if there is no input, set the target speed to 0
-            if (_input.move == Vector2.zero)
+            if (_input.move == Vector2.zero || MovementLocked)
             {
                 targetSpeed = 0.0f;
                 if (AudioFootsteps != null && AudioFootsteps.isPlaying) AudioFootsteps.Stop();
@@ -301,7 +307,7 @@ namespace StarterAssets
 
             // note: Vector2's != operator uses approximation so is not floating point error prone, and is cheaper than magnitude
             // if there is a move input rotate player when the player is moving
-            if (_input.move != Vector2.zero)
+            if (_input.move != Vector2.zero && !MovementLocked)
             {
                 _targetRotation = Mathf.Atan2(inputDirection.x, inputDirection.z) * Mathf.Rad2Deg +
                                   _mainCamera.transform.eulerAngles.y;

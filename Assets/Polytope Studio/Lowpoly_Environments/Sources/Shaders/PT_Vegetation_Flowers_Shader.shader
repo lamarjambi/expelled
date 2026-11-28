@@ -67,7 +67,9 @@ Shader "Polytope Studio/PT_Vegetation_Flowers_Shader"
 		
 
 		HLSLINCLUDE
-		#pragma target 4.5
+		// WebGL 2 / OpenGL ES 3.0 only supports shader model 3.5; a 4.5 target makes Unity
+		// drop this SubShader on WebGL and fall back to the pink error shader.
+		#pragma target 3.5
 		#pragma prefer_hlslcc gles
 		// ensure rendering platforms toggle list is visible
 

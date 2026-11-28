@@ -24,6 +24,10 @@ namespace Expelled.Combat
         AudioSource hitSound;
         float timePassed;
         float newDestinationCD = 0.5f;
+        bool stunned;
+        Coroutine knockbackRoutine;
+
+        public bool IsStunned => stunned;
 
         void Start()
         {
@@ -41,6 +45,13 @@ namespace Expelled.Combat
 		    {
                 return;
 		    }
+
+            // :desc: while knocked back or stunned the enemy neither chases nor attacks
+            if (stunned)
+            {
+                timePassed += Time.deltaTime;
+                return;
+            }
 
             if (timePassed >= attackCD)
             {
@@ -97,6 +108,49 @@ namespace Expelled.Combat
             {
                 Die();
             }
+        }
+
+        public void ApplyKnockback(Vector3 direction, float distance, float stunDuration)
+        {
+            // :desc: shove the enemy along the navmesh and stun it briefly (used by player combos)
+            // :param direction: horizontal push direction
+            // :param distance: how far to push in world units
+            // :param stunDuration: seconds the enemy stays idle after the push
+            if (distance <= 0f && stunDuration <= 0f) return;
+            if (knockbackRoutine != null) StopCoroutine(knockbackRoutine);
+            knockbackRoutine = StartCoroutine(Knockback(direction, distance, stunDuration));
+        }
+
+        IEnumerator Knockback(Vector3 direction, float distance, float stunDuration)
+        {
+            stunned = true;
+            direction.y = 0f;
+            if (direction.sqrMagnitude < 0.0001f) direction = -transform.forward;
+            direction.Normalize();
+
+            bool useAgent = agent != null && agent.enabled && agent.isOnNavMesh;
+            if (useAgent)
+            {
+                agent.isStopped = true;
+                agent.velocity = Vector3.zero;
+            }
+
+            const float pushTime = 0.15f;
+            float elapsed = 0f;
+            while (elapsed < pushTime && distance > 0f)
+            {
+                float step = distance * (Time.deltaTime / pushTime);
+                if (useAgent) agent.Move(direction * step);
+                else transform.position += direction * step;
+                elapsed += Time.deltaTime;
+                yield return null;
+            }
+
+            if (stunDuration > 0f) yield return new WaitForSeconds(stunDuration);
+
+            if (useAgent && agent != null && agent.enabled && agent.isOnNavMesh) agent.isStopped = false;
+            stunned = false;
+            knockbackRoutine = null;
         }
 
         IEnumerator DamageWindow(float delay, float duration)

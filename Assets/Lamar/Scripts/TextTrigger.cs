@@ -9,6 +9,7 @@ namespace Expelled.Narrative
     public class TextTrigger : MonoBehaviour
     {
         [SerializeField] GameObject goalText;
+        [SerializeField, TextArea] string goalMessage = "Eliminate all warriors to unlock the door";
         [SerializeField] GameObject[] enemies;
         [SerializeField] float displayDuration = 3f;
         [SerializeField] float dropHeight = 8f;
@@ -39,7 +40,12 @@ namespace Expelled.Narrative
         IEnumerator TriggerSequence()
         {
             // :desc: show goal text, wait, then drop enemies in one by one with stagger
-            if (goalText != null)
+            if (GameHUD.Instance != null)
+            {
+                GameHUD.Instance.ShowGoal(goalMessage, displayDuration);
+                yield return new WaitForSeconds(displayDuration);
+            }
+            else if (goalText != null)
             {
                 goalText.SetActive(true);
                 yield return new WaitForSeconds(displayDuration);
