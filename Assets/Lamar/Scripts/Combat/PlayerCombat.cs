@@ -12,6 +12,18 @@ namespace Expelled.Combat
     /// Player melee combat: light combos (Space), heavy attacks (F / left mouse), hit detection,
     /// knockback and durability use. Replaces the old AttackState.
     /// </summary>
+    public enum AimMode
+    {
+        /// <summary>Face where you walk; turn to the cursor when swinging or standing still (Hades-style).</summary>
+        FaceMovement,
+        /// <summary>Always face the cursor; WASD moves relative to the camera (standard twin-stick).</summary>
+        TwinStickCameraMove,
+        /// <summary>Always face the cursor; W walks towards it, S away, A/D circle around it.</summary>
+        TwinStickFacingMove,
+        /// <summary>Always face the cursor; only W moves (towards the cursor), A/S/D are ignored.</summary>
+        CursorForwardOnly,
+    }
+
     public class PlayerCombat : MonoBehaviour
     {
         [SerializeField] int combatLayer = 1;
@@ -23,6 +35,18 @@ namespace Expelled.Combat
         [SerializeField] bool aimAtMouse = true;
         [Tooltip("Holding the attack button keeps chaining the light combo")]
         [SerializeField] bool holdToChain = true;
+        [Tooltip("How facing and WASD relate to the mouse cursor")]
+        [SerializeField] AimMode aimMode = AimMode.CursorForwardOnly;
+        [Tooltip("Keep turning towards the cursor for the whole swing (not just at the start)")]
+        [SerializeField] bool trackMouseDuringSwing = true;
+        [Tooltip("Face the cursor while standing still, so you can see where the next hit goes")]
+        [SerializeField] bool faceMouseWhenIdle = true;
+        [Tooltip("Degrees per second the player turns towards the cursor")]
+        [SerializeField] float aimTurnSpeed = 1080f;
+        [Tooltip("Cursor closer than this (metres) to the player does not change the heading, so walking towards the cursor never jitters")]
+        [SerializeField] float cursorDeadZone = 0.9f;
+        [Tooltip("Fraction of walk speed kept while a swing plays (0 = rooted in place while swinging)")]
+        [SerializeField, Range(0f, 1f)] float attackMoveSpeed = 0f;
 
         /// <summary>Raised when a swing starts; true = heavy.</summary>
         public event Action<bool> AttackStarted;
@@ -72,11 +96,29 @@ namespace Expelled.Combat
         {
             ReadInput();
 
+            // twin-stick facing (falls back to movement facing when there is no mouse, e.g. gamepad)
+            bool twinStick = aimMode != AimMode.FaceMovement && aimAtMouse && Mouse.current != null;
+            if (twinStick && aimMode == AimMode.CursorForwardOnly)
+            {
+                // only W moves: drop sideways and backward input before anything reads it
+                _input.move = new Vector2(0f, Mathf.Max(0f, _input.move.y));
+            }
+            if (_controller != null)
+            {
+                _controller.FaceCursor = twinStick;
+                _controller.MoveRelativeToFacing = aimMode == AimMode.TwinStickFacingMove || aimMode == AimMode.CursorForwardOnly;
+                _controller.ForwardOnly = aimMode == AimMode.CursorForwardOnly;
+            }
+            if (twinStick && !_inAttack && CanStartAttack()) FaceAimPoint(false, aimTurnSpeed);
+
             if (_inAttack)
             {
                 UpdateAttack();
                 return;
             }
+
+            if (!twinStick && faceMouseWhenIdle && _input.move == Vector2.zero && CanStartAttack())
+                FaceAimPoint(false, aimTurnSpeed * 0.5f);
 
             if (_graceTimer > 0f)
             {
@@ -154,20 +196,26 @@ namespace Expelled.Combat
             _hitThisSwing.Clear();
             _lungeRemaining = Mathf.Max(0f, step.lungeDistance);
 
-            FaceAimPoint();
+            FaceAimPoint(true, aimTurnSpeed);
             _stateHash = Animator.StringToHash("Combat Layer." + step.stateName);
             _animator.SetFloat(AttackSpeedParam, Mathf.Max(0.1f, weapon.attackSpeed * step.speed));
             _animator.SetFloat(SpeedParam, 0f);
             _animator.CrossFadeInFixedTime(_stateHash, crossFadeTime, combatLayer, 0f);
 
-            if (_controller != null) _controller.MovementLocked = true;
+            if (_controller != null)
+            {
+                _controller.MovementLocked = true;
+                _controller.LockedMoveMultiplier = attackMoveSpeed;
+            }
             if (weapon.swingClip != null) _audio.PlayOneShot(weapon.swingClip, 0.9f);
             AttackStarted?.Invoke(_isHeavy);
         }
 
-        void FaceAimPoint()
+        void FaceAimPoint(bool instant, float turnSpeed)
         {
-            // :desc: snap the player to face the mouse cursor's point on the ground plane
+            // :desc: turn the player towards the mouse cursor's point on the ground plane
+            // :param instant: snap instead of rotating over time
+            // :param turnSpeed: degrees per second when not instant
             if (!aimAtMouse || Mouse.current == null) return;
             UnityEngine.Camera cam = UnityEngine.Camera.main;
             if (cam == null) return;
@@ -179,8 +227,9 @@ namespace Expelled.Combat
 
             Vector3 dir = ray.GetPoint(enter) - transform.position;
             dir.y = 0f;
-            if (dir.sqrMagnitude < 0.04f) return;
-            transform.rotation = Quaternion.LookRotation(dir.normalized, Vector3.up);
+            if (dir.sqrMagnitude < cursorDeadZone * cursorDeadZone) return; // keep the current heading
+            Quaternion target = Quaternion.LookRotation(dir.normalized, Vector3.up);
+            transform.rotation = instant ? target : Quaternion.RotateTowards(transform.rotation, target, turnSpeed * Time.deltaTime);
         }
 
         void UpdateAttack()
@@ -195,6 +244,9 @@ namespace Expelled.Combat
             }
 
             float t = info.normalizedTime;
+
+            // keep the swing pointed at the cursor
+            if (trackMouseDuringSwing) FaceAimPoint(false, aimTurnSpeed);
 
             // lunge forward at the start of the swing
             if (_lungeRemaining > 0f && _characterController != null && _step.lungeDuration > 0f)

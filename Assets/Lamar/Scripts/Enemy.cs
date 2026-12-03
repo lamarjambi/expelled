@@ -35,6 +35,7 @@ namespace Expelled.Combat
             animator = GetComponent<Animator>();
             hitSound = GetComponent<AudioSource>();
             player = GameObject.FindGameObjectWithTag("Player");
+            CharacterFX.Ensure(gameObject);
         }
 
         void Update()
@@ -102,6 +103,7 @@ namespace Expelled.Combat
             health -= damageAmount;
             if (hitSound != null) hitSound.Play();
             animator.SetTrigger("Damage");
+            CharacterFX.Flash(gameObject);
             // CameraShake.Instance.ShakeCamera(2f, 0.2f);
 
             if (health <= 0)

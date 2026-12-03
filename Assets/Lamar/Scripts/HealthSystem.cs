@@ -30,6 +30,7 @@ namespace Expelled.Player
             health = PlayerPrefs.GetFloat("PlayerHealth", maxHealth);
             //health = maxHealth;
             UpdateHealthBar();
+            Expelled.Combat.CharacterFX.Ensure(gameObject);
         }
 
         public float GetHealth() => health;
@@ -45,6 +46,7 @@ namespace Expelled.Player
             health = Mathf.Max(health - damageAmount, 0);
             UpdateHealthBar();
             animator.SetTrigger("Damage");
+            Expelled.Combat.CharacterFX.Flash(gameObject);
             CameraShake.Instance.ShakeCamera(1f, 0.2f);
 
             if (health <= 0)

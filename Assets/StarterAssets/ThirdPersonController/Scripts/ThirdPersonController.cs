@@ -102,8 +102,25 @@ namespace StarterAssets
 
         private bool _isWeaponDrawn = false;
 
-        /// <summary>Set by PlayerCombat while a swing plays: the player can turn but not translate.</summary>
+        /// <summary>Set by PlayerCombat while a swing plays: PlayerCombat owns the facing and movement is slowed.</summary>
         public bool MovementLocked { get; set; }
+
+        /// <summary>Fraction of normal move speed allowed while MovementLocked (0 = rooted in place).</summary>
+        public float LockedMoveMultiplier { get; set; } = 0.35f;
+
+        /// <summary>Twin-stick mode: PlayerCombat owns the facing at all times; WASD strafes around it.</summary>
+        public bool FaceCursor { get; set; }
+
+        /// <summary>With FaceCursor: WASD is relative to the character's facing (W = towards the cursor) instead of the camera.</summary>
+        public bool MoveRelativeToFacing { get; set; }
+
+        /// <summary>With FaceCursor: only forward input moves the character (W walks towards the cursor; A/S/D are ignored).</summary>
+        public bool ForwardOnly { get; set; }
+
+        private int _animIDMoveX;
+        private int _animIDMoveY;
+        private float _animMoveX;
+        private float _animMoveY;
 
 #if ENABLE_INPUT_SYSTEM 
         private PlayerInput _playerInput;
@@ -227,6 +244,8 @@ namespace StarterAssets
             _animIDJump = Animator.StringToHash("Jump");
             _animIDFreeFall = Animator.StringToHash("FreeFall");
             _animIDMotionSpeed = Animator.StringToHash("MotionSpeed");
+            _animIDMoveX = Animator.StringToHash("MoveX");
+            _animIDMoveY = Animator.StringToHash("MoveY");
             _animIDAttack = Animator.StringToHash("Attack");
             _animIDDrawWeapon = Animator.StringToHash("DrawWeapon");
             _animIDSheathWeapon = Animator.StringToHash("SheathWeapon");
@@ -259,17 +278,21 @@ namespace StarterAssets
 
         private void Move()
         {
+            // effective move input: in forward-only cursor mode only W counts
+            Vector2 move = _input.move;
+            if (FaceCursor && ForwardOnly) move = new Vector2(0f, Mathf.Max(0f, move.y));
+
             // set target speed based on move speed, sprint speed and if sprint is pressed
             float targetSpeed = _input.sprint ? SprintSpeed : MoveSpeed;
 
-            // attacks lock movement (turning is still allowed below)
-            if (MovementLocked) targetSpeed = 0.0f;
+            // attacks slow movement down (attack-move); PlayerCombat owns the facing meanwhile
+            if (MovementLocked) targetSpeed *= Mathf.Clamp01(LockedMoveMultiplier);
 
             // a simplistic acceleration and deceleration designed to be easy to remove, replace, or iterate upon
 
             // note: Vector2's == operator uses approximation so is not floating point error prone, and is cheaper than magnitude
             // if there is no input, set the target speed to 0
-            if (_input.move == Vector2.zero || MovementLocked)
+            if (move == Vector2.zero)
             {
                 targetSpeed = 0.0f;
                 if (AudioFootsteps != null && AudioFootsteps.isPlaying) AudioFootsteps.Stop();
@@ -280,7 +303,7 @@ namespace StarterAssets
             float currentHorizontalSpeed = new Vector3(_controller.velocity.x, 0.0f, _controller.velocity.z).magnitude;
 
             float speedOffset = 0.1f;
-            float inputMagnitude = _input.analogMovement ? _input.move.magnitude : 1f;
+            float inputMagnitude = _input.analogMovement ? move.magnitude : 1f;
 
             // accelerate or decelerate to target speed
             if (currentHorizontalSpeed < targetSpeed - speedOffset ||
@@ -303,19 +326,26 @@ namespace StarterAssets
             if (_animationBlend < 0.01f) _animationBlend = 0f;
 
             // normalise input direction
-            Vector3 inputDirection = new Vector3(_input.move.x, 0.0f, _input.move.y).normalized;
+            Vector3 inputDirection = new Vector3(move.x, 0.0f, move.y).normalized;
 
             // note: Vector2's != operator uses approximation so is not floating point error prone, and is cheaper than magnitude
             // if there is a move input rotate player when the player is moving
-            if (_input.move != Vector2.zero && !MovementLocked)
+            if (move != Vector2.zero)
             {
-                _targetRotation = Mathf.Atan2(inputDirection.x, inputDirection.z) * Mathf.Rad2Deg +
-                                  _mainCamera.transform.eulerAngles.y;
-                float rotation = Mathf.SmoothDampAngle(transform.eulerAngles.y, _targetRotation, ref _rotationVelocity,
-                    RotationSmoothTime);
+                // movement direction follows the input: relative to the character's facing in twin-stick mode
+                // (W = towards the cursor, S = backpedal, A/D = strafe), otherwise relative to the camera
+                float yawReference = (FaceCursor && MoveRelativeToFacing) ? transform.eulerAngles.y : _mainCamera.transform.eulerAngles.y;
+                _targetRotation = Mathf.Atan2(inputDirection.x, inputDirection.z) * Mathf.Rad2Deg + yawReference;
 
-                // rotate to face input direction relative to camera position
-                transform.rotation = Quaternion.Euler(0.0f, rotation, 0.0f);
+                // ...but while attacking or in twin-stick mode the facing belongs to PlayerCombat (aim at the cursor)
+                if (!MovementLocked && !FaceCursor)
+                {
+                    float rotation = Mathf.SmoothDampAngle(transform.eulerAngles.y, _targetRotation, ref _rotationVelocity,
+                        RotationSmoothTime);
+
+                    // rotate to face input direction relative to camera position
+                    transform.rotation = Quaternion.Euler(0.0f, rotation, 0.0f);
+                }
             }
 
 
@@ -329,7 +359,22 @@ namespace StarterAssets
             if (_hasAnimator)
             {
                 _animator.SetFloat(_animIDSpeed, _animationBlend);
-                _animator.SetFloat(_animIDMotionSpeed, inputMagnitude);
+
+                // strafe blend: intended velocity expressed in the character's local frame (-1..1 = full run)
+                Vector3 planar = targetDirection.normalized * _speed;
+                Vector3 local = transform.InverseTransformDirection(planar);
+                float reference = Mathf.Max(0.01f, MoveSpeed);
+                float targetX = Mathf.Clamp(local.x / reference, -1f, 1f);
+                float targetY = Mathf.Clamp(local.z / reference, -1f, 1f);
+                _animMoveX = Mathf.Lerp(_animMoveX, targetX, Time.deltaTime * SpeedChangeRate);
+                _animMoveY = Mathf.Lerp(_animMoveY, targetY, Time.deltaTime * SpeedChangeRate);
+                if (Mathf.Abs(_animMoveX) < 0.01f) _animMoveX = 0f;
+                if (Mathf.Abs(_animMoveY) < 0.01f) _animMoveY = 0f;
+                _animator.SetFloat(_animIDMoveX, _animMoveX);
+                _animator.SetFloat(_animIDMoveY, _animMoveY);
+
+                // sprinting plays the run cycle faster instead of sliding
+                _animator.SetFloat(_animIDMotionSpeed, Mathf.Max(inputMagnitude, planar.magnitude / reference));
             }
         }
 
