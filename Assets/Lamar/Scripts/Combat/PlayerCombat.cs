@@ -1,4 +1,4 @@
-using System;
+﻿using System;
 using System.Collections.Generic;
 using UnityEngine;
 using UnityEngine.InputSystem;
@@ -22,6 +22,8 @@ namespace Expelled.Combat
         TwinStickFacingMove,
         /// <summary>Always face the cursor; only W moves (towards the cursor), A/S/D are ignored.</summary>
         CursorForwardOnly,
+        /// <summary>WASD is relative to the cursor (W = towards it, A/D = circle around it) but the character faces where they walk.</summary>
+        FaceMovementCursorRelative,
     }
 
     public class PlayerCombat : MonoBehaviour
@@ -36,7 +38,7 @@ namespace Expelled.Combat
         [Tooltip("Holding the attack button keeps chaining the light combo")]
         [SerializeField] bool holdToChain = true;
         [Tooltip("How facing and WASD relate to the mouse cursor")]
-        [SerializeField] AimMode aimMode = AimMode.CursorForwardOnly;
+        [SerializeField] AimMode aimMode = AimMode.FaceMovementCursorRelative;
         [Tooltip("Keep turning towards the cursor for the whole swing (not just at the start)")]
         [SerializeField] bool trackMouseDuringSwing = true;
         [Tooltip("Face the cursor while standing still, so you can see where the next hit goes")]
@@ -97,7 +99,8 @@ namespace Expelled.Combat
             ReadInput();
 
             // twin-stick facing (falls back to movement facing when there is no mouse, e.g. gamepad)
-            bool twinStick = aimMode != AimMode.FaceMovement && aimAtMouse && Mouse.current != null;
+            bool faceMovement = aimMode == AimMode.FaceMovement || aimMode == AimMode.FaceMovementCursorRelative;
+            bool twinStick = !faceMovement && aimAtMouse && Mouse.current != null;
             if (twinStick && aimMode == AimMode.CursorForwardOnly)
             {
                 // only W moves: drop sideways and backward input before anything reads it
@@ -108,6 +111,7 @@ namespace Expelled.Combat
                 _controller.FaceCursor = twinStick;
                 _controller.MoveRelativeToFacing = aimMode == AimMode.TwinStickFacingMove || aimMode == AimMode.CursorForwardOnly;
                 _controller.ForwardOnly = aimMode == AimMode.CursorForwardOnly;
+                _controller.MoveYawOverride = (aimMode == AimMode.FaceMovementCursorRelative && aimAtMouse) ? CursorYaw() : (float?)null;
             }
             if (twinStick && !_inAttack && CanStartAttack()) FaceAimPoint(false, aimTurnSpeed);
 
@@ -209,6 +213,26 @@ namespace Expelled.Combat
             }
             if (weapon.swingClip != null) _audio.PlayOneShot(weapon.swingClip, 0.9f);
             AttackStarted?.Invoke(_isHeavy);
+        }
+
+        float? _lastCursorYaw;
+
+        float? CursorYaw()
+        {
+            // :desc: world yaw (degrees) from the player to the cursor's point on the ground; keeps the last value inside the dead zone
+            if (Mouse.current == null) return _lastCursorYaw;
+            UnityEngine.Camera cam = UnityEngine.Camera.main;
+            if (cam == null) return _lastCursorYaw;
+
+            Ray ray = cam.ScreenPointToRay(Mouse.current.position.ReadValue());
+            Plane ground = new Plane(Vector3.up, transform.position);
+            if (!ground.Raycast(ray, out float enter)) return _lastCursorYaw;
+
+            Vector3 dir = ray.GetPoint(enter) - transform.position;
+            dir.y = 0f;
+            if (dir.sqrMagnitude < cursorDeadZone * cursorDeadZone) return _lastCursorYaw;
+            _lastCursorYaw = Mathf.Atan2(dir.x, dir.z) * Mathf.Rad2Deg;
+            return _lastCursorYaw;
         }
 
         void FaceAimPoint(bool instant, float turnSpeed)

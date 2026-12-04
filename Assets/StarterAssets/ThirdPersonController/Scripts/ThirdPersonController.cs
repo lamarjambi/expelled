@@ -117,6 +117,9 @@ namespace StarterAssets
         /// <summary>With FaceCursor: only forward input moves the character (W walks towards the cursor; A/S/D are ignored).</summary>
         public bool ForwardOnly { get; set; }
 
+        /// <summary>When set, WASD is interpreted in this yaw frame (degrees) instead of the camera's: W walks along it, A/D strafe across it. The character still turns to face where it walks.</summary>
+        public float? MoveYawOverride { get; set; }
+
         private int _animIDMoveX;
         private int _animIDMoveY;
         private float _animMoveX;
@@ -334,7 +337,9 @@ namespace StarterAssets
             {
                 // movement direction follows the input: relative to the character's facing in twin-stick mode
                 // (W = towards the cursor, S = backpedal, A/D = strafe), otherwise relative to the camera
-                float yawReference = (FaceCursor && MoveRelativeToFacing) ? transform.eulerAngles.y : _mainCamera.transform.eulerAngles.y;
+                float yawReference = (FaceCursor && MoveRelativeToFacing) ? transform.eulerAngles.y
+                    : MoveYawOverride.HasValue ? MoveYawOverride.Value
+                    : _mainCamera.transform.eulerAngles.y;
                 _targetRotation = Mathf.Atan2(inputDirection.x, inputDirection.z) * Mathf.Rad2Deg + yawReference;
 
                 // ...but while attacking or in twin-stick mode the facing belongs to PlayerCombat (aim at the cursor)
