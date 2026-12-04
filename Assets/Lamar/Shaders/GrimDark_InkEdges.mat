@@ -25,12 +25,12 @@ Material:
     m_TexEnvs: []
     m_Ints: []
     m_Floats:
-    - _Edge_Opacity: 0.8
-    - _Edge_Thickness: 1.5
-    - _Depth_Step: 0.01
+    - _Edge_Opacity: 1
+    - _Edge_Thickness: 2.5
+    - _Depth_Step: 0.006
     - _Depth_Fade: 0.01
-    - _Normal_Step: 0.2
-    - _Normal_Fade: 0.5
+    - _Normal_Step: 0.12
+    - _Normal_Fade: 0.35
     m_Colors:
     - _Edge_Color: {r: 0.015, g: 0.015, b: 0.025, a: 1}
   m_BuildTextureStacks: []
